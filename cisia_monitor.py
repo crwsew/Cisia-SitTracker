@@ -66,8 +66,17 @@ def fetch_sessions():
                 for cell in row.find_all(["td", "th"])
             ]
 
-            if len(cells) != 9:
+            
+            if len(cells) == 9:
+                mode, university, region, country, city, deadline, seats, status, test_date = cells
+
+            elif len(cells) == 8:
+                mode, university, region, city, deadline, seats, status, test_date = cells
+                country = ""
+
+            else:
                 continue
+
 
             mode, university, region, country, city, deadline, seats, status, test_date = cells
 
