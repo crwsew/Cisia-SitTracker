@@ -78,7 +78,6 @@ def fetch_sessions():
                 continue
 
 
-            mode, university, region, country, city, deadline, seats, status, test_date = cells
 
             mode_n = norm(mode)
             location = norm(" ".join([region, country, city]))
