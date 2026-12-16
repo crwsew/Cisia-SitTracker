@@ -1,8 +1,9 @@
+
 import os
 import re
 import json
 import hashlib
-from datetime import date, datetime, timedelta
+from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
 
 import requests
@@ -14,119 +15,203 @@ CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
 STATE_FILE = "cisia_state.json"
 DAYS_AHEAD = int(os.getenv("DAYS_AHEAD", "60"))
 
-def normalize(s):
-    return re.sub(r"\s+", " ", (s or "").strip()).casefold()
+def clean(text):
+    return re.sub(r"\s+", " ", text or "").strip()
+
+def norm(text):
+    return clean(text).casefold()
 
 def parse_date(text):
-    text = (text or "").strip()
-    patterns = ("%d/%m/%Y", "%d-%m-%Y", "%Y-%m-%d", "%d/%m/%y")
-    for p in patterns:
+    text = clean(text)
+    formats = [
+        "%d/%m/%Y", "%d-%m-%Y",
+        "%Y-%m-%d", "%d/%m/%y"
+    ]
+    for fmt in formats:
         try:
-            return datetime.strptime(text, p).date()
+            return datetime.strptime(text, fmt).date()
         except ValueError:
             pass
     return None
 
-def fetch_sessions():
-    headers = {"User-Agent": "Mozilla/5.0 (compatible; CEnT-S-availability-check/1.0)"}
-    response = requests.get(URL, headers=headers, timeout=30)
+def send_telegram(message):
+    url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+    response = requests.post(
+        url,
+        data={"chat_id": CHAT_ID, "text": message},
+        timeout=30
+    )
     response.raise_for_status()
+
+def fetch_sessions():
+    response = requests.get(
+        URL,
+        headers={"User-Agent": "Mozilla/5.0"},
+        timeout=30
+    )
+    response.raise_for_status()
+
     soup = BeautifulSoup(response.text, "html.parser")
     today = datetime.now(ZoneInfo("Europe/Rome")).date()
-    end = today + timedelta(days=DAYS_AHEAD)
-    sessions = []
+    end_date = today + timedelta(days=DAYS_AHEAD)
 
-    # Parse table rows conservatively: keep complete row text and inspect every cell,
-    # rather than assuming a fixed column order that may change on CISIA.
+    sessions = {}
+
     for table in soup.find_all("table"):
-        for tr in table.find_all("tr"):
-            cells = [re.sub(r"\s+", " ", c.get_text(" ", strip=True)) for c in tr.find_all(["th", "td"])]
-            if not cells or all(not c for c in cells):
-                continue
-            row_text = " | ".join(cells)
-            n = normalize(row_text)
-            if not any(x in n for x in ("cent@casa", "cent@uni", "cent @ casa", "cent @ uni")):
-                continue
+        rows = table.find_all("tr")
 
-            is_home = "cent@casa" in n or "cent @ casa" in n
-            is_in_person = "cent@uni" in n or "cent @ uni" in n
+        for row in rows:
+            cells = [
+                clean(cell.get_text(" ", strip=True))
+                for cell in row.find_all(["td", "th"])
+            ]
 
-            # Find a date-like cell and only keep sessions in the requested date window.
-            found_date = None
-            date_cell = None
-            for cell in cells:
-                candidate = parse_date(cell)
-                if candidate:
-                    found_date, date_cell = candidate, cell
-                    break
-            if not found_date or not (today <= found_date <= end):
+            if len(cells) != 9:
                 continue
 
-            if is_home:
-                mode = "CENT@CASA (Home)"
-            elif is_in_person and any(country in n for country in ("turchia", "turkey", "armenia", "armenia", "ermenistan")):
-                mode = "CENT@UNI (Turkey/Armenia)"
+            mode, university, region, country, city, deadline, seats, status, test_date = cells
+
+            mode_n = norm(mode)
+            location = norm(" ".join([region, country, city]))
+
+            if "cent@casa" in mode_n:
+                selected_mode = "CENT@CASA (Home)"
+
+            elif "cent@uni" in mode_n:
+                if not any(x in location for x in [
+                    "turchia", "turkey", "turkiye",
+                    "armenia", "ermenistan"
+                ]):
+                    continue
+
+                selected_mode = "CENT@UNI (Turkey/Armenia)"
+
             else:
                 continue
 
-            # Keep full row details for a useful Telegram alert and stable change detection.
-            record = {
-                "mode": mode,
-                "date": found_date.isoformat(),
-                "details": row_text
+            exam_date = parse_date(test_date)
+
+            if not exam_date:
+                continue
+
+            if not today <= exam_date <= end_date:
+                continue
+
+            seat_match = re.search(r"\d+", seats)
+            seat_count = int(seat_match.group()) if seat_match else None
+
+            status_n = norm(status)
+
+            available = (
+                (seat_count is not None and seat_count > 0)
+                or any(word in status_n for word in [
+                    "open", "available",
+                    "disponibile", "aperto",
+                    "iscrizioni aperte"
+                ])
+            )
+
+            identity = "|".join([
+                selected_mode,
+                norm(university),
+                norm(city),
+                exam_date.isoformat()
+            ])
+
+            sessions[identity] = {
+                "mode": selected_mode,
+                "university": university,
+                "region": region,
+                "country": country,
+                "city": city,
+                "deadline": deadline,
+                "seats": seats,
+                "status": status,
+                "available": available,
+                "date": exam_date.isoformat()
             }
-            key = hashlib.sha256((mode + "|" + found_date.isoformat() + "|" + row_text).encode("utf-8")).hexdigest()
-            sessions.append({"key": key, **record})
 
-    # Deduplicate identical rows.
-    unique = {item["key"]: item for item in sessions}
-    return list(unique.values())
+    if not sessions:
+        print("No matching sessions found. Check calendar structure.")
+    else:
+        print(f"Found {len(sessions)} matching sessions.")
 
-def telegram_send(message):
-    api = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
-    response = requests.post(api, data={"chat_id": CHAT_ID, "text": message}, timeout=30)
-    response.raise_for_status()
+    return sessions
 
 def load_state():
     try:
         with open(STATE_FILE, "r", encoding="utf-8") as f:
             return json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
-        return {}
+        return None
 
-def save_state(state):
+def save_state(data):
     with open(STATE_FILE, "w", encoding="utf-8") as f:
-        json.dump(state, f, ensure_ascii=False, indent=2)
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+def describe(item):
+    return (
+        f"Mode: {item['mode']}\n"
+        f"University: {item['university']}\n"
+        f"Country: {item['country']}\n"
+        f"City: {item['city']}\n"
+        f"Exam date: {item['date']}\n"
+        f"Seats: {item['seats']}\n"
+        f"Status: {item['status']}\n"
+        f"Registration deadline: {item['deadline']}\n"
+        f"Calendar: {URL}"
+    )
 
 def main():
     current = fetch_sessions()
     previous = load_state()
-    current_by_key = {x["key"]: x for x in current}
 
-    # First run: save baseline and send a startup report, not a flood of old alerts.
-    if not previous:
-        save_state(current_by_key)
-        telegram_send(
-            "✅ CEnT-S Sentinel started.\\n"
-            f"Current matching sessions found: {len(current)}\\n"
-            "Monitoring Home sessions and in-person Turkey/Armenia sessions."
+    if previous is None:
+        save_state(current)
+
+        available = [
+            item for item in current.values()
+            if item["available"]
+        ]
+
+        send_telegram(
+            "CEnT-S Sentinel started!\n"
+            f"Matching sessions: {len(current)}\n"
+            f"Available sessions: {len(available)}"
         )
+
+        for item in available[:10]:
+            send_telegram(
+                "OPEN SESSION FOUND\n\n" + describe(item)
+            )
+
         return
 
-    new_items = [x for k, x in current_by_key.items() if k not in previous]
-    if new_items:
-        for item in new_items:
-            telegram_send(
-                "🚨 New CEnT-S session detected\\n"
-                f"Mode: {item['mode']}\\n"
-                f"Date: {item['date']}\\n"
-                f"Details: {item['details']}\\n"
-                f"Calendar: {URL}"
-            )
-    else:
-        print(f"No new matching sessions. Current: {len(current)}")
+    for key, item in current.items():
+        old = previous.get(key)
 
-    save_state(current_by_key)
+        if old is None:
+            send_telegram(
+                "NEW CEnT-S SESSION\n\n" + describe(item)
+            )
+
+        elif (
+            old.get("seats") != item["seats"]
+            or old.get("status") != item["status"]
+            or old.get("available") != item["available"]
+        ):
+            if not old.get("available") and item["available"]:
+                title = "CAPACITY REOPENED"
+            else:
+                title = "CAPACITY OR STATUS CHANGED"
+
+            send_telegram(title + "\n\n" + describe(item))
+
+    save_state(current)
+
+    print(
+        f"Check complete: {len(current)} sessions monitored."
+    )
 
 if __name__ == "__main__":
     main()
