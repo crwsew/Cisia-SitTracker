@@ -6,7 +6,7 @@
     "country": "",
     "city": "ROMA",
     "deadline": "11/12/2026",
-    "seats": "7",
+    "seats": "9",
     "status": "ISCRIZIONI CONCLUSE",
     "available": true,
     "date": "2026-12-17"
@@ -18,9 +18,9 @@
     "country": "",
     "city": "MILANO",
     "deadline": "11/12/2026",
-    "seats": "0",
+    "seats": "23",
     "status": "ISCRIZIONI CONCLUSE",
-    "available": false,
+    "available": true,
     "date": "2026-12-17"
   },
   "CENT@CASA (Home)|università degli studi di padova|padova|2026-12-17": {
