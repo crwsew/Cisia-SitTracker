@@ -6,9 +6,9 @@
     "country": "",
     "city": "ROMA",
     "deadline": "11/12/2026",
-    "seats": "0",
+    "seats": "7",
     "status": "ISCRIZIONI CONCLUSE",
-    "available": false,
+    "available": true,
     "date": "2026-12-17"
   },
   "CENT@CASA (Home)|politecnico di milano|milano|2026-12-17": {
@@ -42,9 +42,9 @@
     "country": "",
     "city": "VENEZIA",
     "deadline": "11/12/2026",
-    "seats": "0",
+    "seats": "1",
     "status": "ISCRIZIONI CONCLUSE",
-    "available": false,
+    "available": true,
     "date": "2026-12-17"
   },
   "CENT@CASA (Home)|sapienza università di roma|roma|2027-01-12": {
