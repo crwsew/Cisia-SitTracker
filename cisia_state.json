@@ -22,5 +22,17 @@
     "status": "POSTI ESAURITI",
     "available": false,
     "date": "2027-01-12"
+  },
+  "CENT@CASA (Home)|università degli studi di brescia|brescia|2027-01-12": {
+    "mode": "CENT@CASA (Home)",
+    "university": "Università degli studi di Brescia",
+    "region": "LOMBARDIA",
+    "country": "",
+    "city": "BRESCIA",
+    "deadline": "06/01/2027",
+    "seats": "---",
+    "status": "POSTI ESAURITI",
+    "available": false,
+    "date": "2027-01-12"
   }
 }
