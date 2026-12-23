@@ -1,4 +1,16 @@
 {
+  "CENT@CASA (Home)|università degli studi della campania|caserta|2027-01-12": {
+    "mode": "CENT@CASA (Home)",
+    "university": "Università degli studi della Campania",
+    "region": "CAMPANIA",
+    "country": "",
+    "city": "CASERTA",
+    "deadline": "06/01/2027",
+    "seats": "---",
+    "status": "POSTI ESAURITI",
+    "available": false,
+    "date": "2027-01-12"
+  },
   "CENT@CASA (Home)|sapienza università di roma|roma|2027-01-12": {
     "mode": "CENT@CASA (Home)",
     "university": "Sapienza Università di Roma",
